@@ -19,9 +19,9 @@ def aoc(filename):
         upper = int(upper)
         char = policy.split(" ")[1]
 
-        if password[lower-1] == char:
-            valid += 1
-        elif password[upper-1] == char:
+        if (password[lower-1] == char and password[upper-1] == char) or (password[lower-1] != char and password[upper-1] != char):
+            pass
+        else:
             valid += 1
             print(f"{password} is valid")
 
@@ -37,4 +37,4 @@ if __name__ == "__main__":
     tests()
     
     ans = aoc("input.txt")
-    print(f"star 1: {ans}")
+    print(f"answer: {ans}")

@@ -37,6 +37,10 @@ class Pair:
         else:
             self.right = Pair(right, self)
 
+    def __repr__(self) -> str:
+        return f"[{self.left},{self.right}]"
+
+
     def count_parents(self) -> int:
         parent = self.parent
         count = 0
@@ -51,10 +55,35 @@ class Pair:
         return self.count_parents() >= 4
     
     def explode(self):
+        """
+        To explode a pair, the pair's left value is added to the first regular
+        number to the left of the exploding pair (if any), and the pair's right
+        value is added to the first regular number to the right of the exploding
+        pair (if any). Exploding pairs will always consist of two regular numbers.
+        Then, the entire exploding pair is replaced with the regular number 0.
+        """
         assert isinstance(self.left, int) and isinstance(self.right, int)
         assert self.parent
         self.parent.add_left(self.left)
         self.parent.add_right(self.right)
+
+        self.parent.replace_with_zero(self)
+
+    def replace_with_zero(self, element):
+        if self.left == element:
+            self.left = 0
+        elif self.right == element:
+            self.right = 0
+        else:
+            raise RuntimeError("wat")
+
+    # def explode_right(self):
+    #     assert isinstance(self.right, Pair)
+    #     assert isinstance(self.right.left, int) and isinstance(self.right.right, int)
+
+    #     self.
+
+    #     self.right = 0
 
     def add_left(self, number: int):
         """ Add `number` to the first regular number to the left of the exploding pair
@@ -140,10 +169,12 @@ def tests():
     pair = Pair("[1,2]")
     assert isinstance(pair.left, int)
     assert isinstance(pair.right, int)
+    
 
     pair = Pair("[[1,2],3]")
     assert isinstance(pair.left, Pair)
     assert isinstance(pair.right, int)
+    assert f"{pair}" == "[[1,2],3]"
 
     pair = Pair("[[1,2],[3,4]]")
     assert isinstance(pair.left, Pair)
@@ -161,6 +192,18 @@ def tests():
     assert not pair.left.left.should_explode()
     assert not pair.left.should_explode()
     assert not pair.should_explode()
+
+    pair.left.left.left.left.explode()
+    assert f"{pair}" == "[[[[0,9],2],3],4]"
+
+    pair = Pair("[7,[6,[5,[4,[3,2]]]]]")
+    assert pair.right.right.right.right.should_explode()
+    pair.right.right.right.right.explode()
+    assert f"{pair}" == "[7,[6,[5,[7,0]]]]"
+
+
+    pair = Pair("[[6,[5,[4,[3,2]]]],1]")
+    pair.reduce()
 
     
 

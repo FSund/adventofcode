@@ -2,6 +2,7 @@ from collections import deque
 from dataclasses import dataclass
 import numpy as np
 import matplotlib.pyplot as plt
+from math import sqrt
 
 
 def get_lines(filename):
@@ -45,6 +46,38 @@ def find_shortest_path(graph, start, target):
     raise RuntimeError
 
 
+def find_shortest_distance(graph, start, target):
+    # bfs
+    prev = {start: None}
+    q = deque([start])
+    while q:
+        node = q.popleft()
+        if node == target:
+            # rebuild path
+            path = []
+            while node is not None:
+                path.append(node)
+                node = prev[node]
+
+            # return endpoint
+            # return path[::-1]
+
+            # return length
+            # return len(path)
+
+            # return full path
+            return len(path) - 1  # subtract start node
+        
+        for n in graph[node]:
+            if n not in prev:
+                prev[n] = node
+                q.append(n)
+    
+    # return None  # no such node reachable
+    # return 0  # no such node reachable
+    raise RuntimeError
+
+
 def get_all_nodes_at_distance(graph, start, distance):
     nodes = []
     dist = {start: 0}
@@ -61,29 +94,86 @@ def get_all_nodes_at_distance(graph, start, distance):
                 q.append(n)
     return nodes
 
+
+def nodes_on_shortest_paths(graph, start, goal):
+    """graph: dict mapping node -> iterable of neighbours (unweighted)"""
+    dist = {start: 0}
+    parents = {start: []}
+    queue = deque([start])
+
+    while queue:
+        node = queue.popleft()
+        if node == goal:
+            break  # all parents of goal are already recorded
+        for nb in graph.get(node, ()):
+            if nb not in dist:                  # first time seen
+                dist[nb] = dist[node] + 1
+                parents[nb] = [node]
+                queue.append(nb)
+            elif dist[nb] == dist[node] + 1:    # another equally short way in
+                parents[nb].append(node)
+
+    if goal not in dist:
+        return set()
+
+    # Walk back from goal through all parents
+    result = {goal}
+    stack = [goal]
+    while stack:
+        for p in parents[stack.pop()]:
+            if p not in result:
+                result.add(p)
+                stack.append(p)
+    return result
+
+
+def triangulate(graph, known, target_node):
+    # triangulate the target node using the known coordinates
+    nodes = []
+    possible_coordinates = []
+    for idx, light in enumerate(known):
+        x, y = known[light]
+
+        possible_coordinates.append([])
+
+        # find distance from target to light with known coordinates
+        distance = find_shortest_distance(graph, light, target_node)
+
+        # get all nodes at that distance from light
+        border_nodes = get_all_nodes_at_distance(graph, light, distance)
+        nodes.append(border_nodes)
+
+        for dx in range(-distance, distance+1):
+            for dy in range(-distance, distance+1):
+                # check manhattan distance
+                if abs(dx) + abs(dy) == distance:  # noqa: SIM102
+                    if 0 <= x+dx < 100 and 0 <= y+dy < 100:
+                        possible_coordinates[idx].append((x+dx, y+dy))
+
+    # intersect the lists
+    result = set(possible_coordinates[0])
+    for p in possible_coordinates[1:]:
+        s = set(p)
+        result = result.intersection(s)
+
+    return result
+
+
 def solve(lines, light_coords, target_light_id):
     graph = {}
     for line in lines:
-        node = int(line.split("-")[0])
-        if node not in graph:
-            graph[node] = set()
+        intersection = int(line.split("-")[0])
+        if intersection not in graph:
+            graph[intersection] = set()
         neighbors = [int(n) for n in line.split("-")[1].split(",")]
         for neighbor in neighbors:
-            graph[node].add(neighbor)
+            graph[intersection].add(neighbor)
             if neighbor not in graph:
                 graph[neighbor] = set()
-            graph[neighbor].add(node)
+            graph[neighbor].add(intersection)
 
-
-    # print(f"1 to 2: dx = {light_coords[1][0] - light_coords[2][0]} dy = {light_coords[1][1] - light_coords[2][1]}")
-
-    # shortest path (in the graph) between two points limits all nodes on the
-    # path to lie in the (x1, y1), (x2, y2) square
-    # what only the position is know for one of the points??
-
-
+    # triangulate the target using the known light coordinates
     map = np.zeros([100, 100], int)
-
     nodes = []
     possible_coordinates = [[], [], []]
     for idx, light in enumerate(light_coords):
@@ -96,9 +186,9 @@ def solve(lines, light_coords, target_light_id):
         print(f"{distance = }")
 
         # get all nodes at that distance from light
-        n = get_all_nodes_at_distance(graph, light, distance)
+        intersection = get_all_nodes_at_distance(graph, light, distance)
         # print(sorted(n))
-        nodes.append(n)
+        nodes.append(intersection)
 
         for dx in range(-distance, distance+1):
             for dy in range(-distance, distance+1):
@@ -122,6 +212,8 @@ def solve(lines, light_coords, target_light_id):
     possible = possible.intersection(set(possible_coordinates[2]))
     print(f"{possible = }")
 
+    print(f"possible: {triangulate(graph, light_coords, target_light_id)}")
+
     # print(n012)
 
     # fig, ax = plt.subplots()
@@ -131,17 +223,126 @@ def solve(lines, light_coords, target_light_id):
     # plt.show()
 
 
-    # start in a corner and arrange the lights on a grid
-    # they make up a perfect square....
-    node = None
-    for node, neighbors in graph:
+    # corners
+    corners = []
+    for node, neighbors in graph.items():
         if len(neighbors) == 2:
-            break
-    assert node is not None
+            corners.append(node)
+    assert len(corners) == 4
 
-    print(f"Found corner to start on: {node = }")
+    # dimensions
+    N = round(sqrt(len(graph)))
+    print(f"{N = }")
 
-    grid = []
+    # triangulate from corners?
+    # don't know position of corners, only id's
+    # so triangulate corners first?
+    corner_options = []
+    for corner in corners:
+        c_opt = triangulate(graph, light_coords, corner)
+
+        for c in c_opt:
+            map[c[0], c[1]] += 10
+
+        corner_options.append(c_opt)
+
+    # try all combinations of corners, see which makes a square?
+    def argmins(xs):
+        m = min(xs)
+        idxs = [i for i, x in enumerate(xs) if x == m]
+        return idxs
+    
+    def argmaxs(xs):
+        m = max(xs)
+        idxs = [i for i, x in enumerate(xs) if x == m]            # all: [1, 3]
+        return idxs
+    
+    def is_square(p0, p1, p2, p3):
+        positions = [p0, p1, p2, p3]
+        x = [p[0] for p in positions]
+        y = [p[1] for p in positions]
+        x_min_idx = argmins(x)
+        y_min_idx = argmins(y)
+        if len(x_min_idx) != 2:
+            # not a square (or rectangle)
+            return False
+        if len(y_min_idx) != 2:
+            return False
+
+        x_max_idx = argmaxs(x)
+        y_max_idx = argmaxs(y)
+        if len(x_max_idx) != 2 or len(y_max_idx) != 2:
+            return False
+        
+        return True
+
+    def area(p0, p1, p2, p3):
+        positions = [p0, p1, p2, p3]
+        x = [p[0] for p in positions]
+        y = [p[1] for p in positions]
+        x_min_idx = argmins(x)
+        y_min_idx = argmins(y)
+        x_max_idx = argmaxs(x)
+        y_max_idx = argmaxs(y)
+
+        assert len(x_min_idx) == len(y_min_idx) == len(x_max_idx) == len(y_max_idx) == 2
+
+        dx = positions[x_max_idx[0]][0] - positions[x_min_idx[0]][0] + 1
+        dy = positions[y_max_idx[0]][1] - positions[y_min_idx[0]][1] + 1
+
+        return dx*dy
+
+    for c0 in corner_options[0]:
+        for c1 in corner_options[1]:
+            for c2 in corner_options[2]:
+                for c3 in corner_options[3]:
+                    if is_square(c0, c1, c2, c3):
+                        print(f"is_square: {sorted((c0, c1, c2, c3))}, area = {area(c0, c1, c2, c3)}")
+
+                        # check correct size
+                        if area(c0, c1, c2, c3) == len(graph):
+                            print(f"found correct corners: {c0, c1, c2 , c3}")
+
+
+
+    if False:
+        # find all nodes on shortest path between 3 pairs of lights with known positions
+        # the intersection between them should be a single node, which we can fix the position of
+        known = list(light_coords.keys())
+        n01 = nodes_on_shortest_paths(graph, known[0], known[1])
+        n12 = nodes_on_shortest_paths(graph, known[1], known[2])
+        n02 = nodes_on_shortest_paths(graph, known[0], known[2])
+        intersection = set(n01).intersection(set(n12))
+        intersection = intersection.intersection(set(n02))
+        assert len(intersection) == 1
+
+        # find the position of intersection
+        p0 = light_coords[known[0]]
+        p1 = light_coords[known[1]]
+        p2 = light_coords[known[2]]
+
+        c0 = (p0[0], p1[1])
+        c1 = (p1[0], p0[1])
+
+        # check which is closer to third known light
+        def get_distance(p0, p1):
+            # manhattan distance
+            return abs(p0[0] - p1[0]) + abs(p0[1] - p1[1])
+
+        pos = c0
+        if get_distance(c1, p2) < get_distance(c0, p2):
+            pos = c1
+
+        # position of the intersection node is pos
+        print(f"{pos = }")
+
+
+
+    fig, ax = plt.subplots()
+    ax.imshow(map)
+    ax.grid(True)
+    ax.set_aspect("equal")
+    plt.show()
 
     return (0, 0)
 

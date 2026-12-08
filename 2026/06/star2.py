@@ -159,92 +159,29 @@ def triangulate(graph, known, target_node):
     return result
 
 
-def solve(lines, light_coords, target_light_id):
-    graph = {}
-    for line in lines:
-        intersection = int(line.split("-")[0])
-        if intersection not in graph:
-            graph[intersection] = set()
-        neighbors = [int(n) for n in line.split("-")[1].split(",")]
-        for neighbor in neighbors:
-            graph[intersection].add(neighbor)
-            if neighbor not in graph:
-                graph[neighbor] = set()
-            graph[neighbor].add(intersection)
-
-    # triangulate the target using the known light coordinates
-    map = np.zeros([100, 100], int)
-    nodes = []
-    possible_coordinates = [[], [], []]
-    for idx, light in enumerate(light_coords):
-        x, y = light_coords[light]
-        map[x, y] += 5
-
-        # find distance from target to light with known coordinates
-        distance = len(find_shortest_path(graph, light, target_light_id))
-        distance -= 1  # subtract start of path
-        print(f"{distance = }")
-
-        # get all nodes at that distance from light
-        intersection = get_all_nodes_at_distance(graph, light, distance)
-        # print(sorted(n))
-        nodes.append(intersection)
-
-        for dx in range(-distance, distance+1):
-            for dy in range(-distance, distance+1):
-                # check manhattan distance
-                if abs(dx) + abs(dy) == distance:  # noqa: SIM102
-                    if 0 <= x+dx < 100 and 0 <= y+dy < 100:
-                        map[x+dx, y+dy] += (idx+1)**2
-                        possible_coordinates[idx].append((x+dx, y+dy))
-
-        # find_shortest_path(graph, l[0], target_light_id)
-        # find_shortest_path(graph, l[1], target_light_id)
-        # find_shortest_path(graph, l[2], target_light_id)
-
-    # print(set(nodes[0]).intersection(set(nodes[1])))
-    # print(set(nodes[1]).intersection(set(nodes[2])))
-
-    # n01 = set(nodes[0]).intersection(set(nodes[1]))
-    # n012 = n01.intersection(set(nodes[2]))
-
-    possible = set(possible_coordinates[0]).intersection(set(possible_coordinates[1]))
-    possible = possible.intersection(set(possible_coordinates[2]))
-    print(f"{possible = }")
-
-    print(f"possible: {triangulate(graph, light_coords, target_light_id)}")
-
-    # print(n012)
-
-    # fig, ax = plt.subplots()
-    # ax.imshow(map)
-    # ax.grid(True)
-    # ax.set_aspect("equal")
-    # plt.show()
-
-
-    # corners
-    corners = []
+def find_corners(graph, known_light_positions):
+    # ids of corners
+    corner_ids = []
     for node, neighbors in graph.items():
         if len(neighbors) == 2:
-            corners.append(node)
-    assert len(corners) == 4
+            corner_ids.append(node)
+    assert len(corner_ids) == 4
 
     # dimensions
-    N = round(sqrt(len(graph)))
-    print(f"{N = }")
+    # N = round(sqrt(len(graph)))
+    # print(f"{N = }")
 
     # triangulate from corners?
     # don't know position of corners, only id's
     # so triangulate corners first?
-    corner_options = []
-    for corner in corners:
-        c_opt = triangulate(graph, light_coords, corner)
+    position_options = {}
+    for corner in corner_ids:
+        c_opt = triangulate(graph, known_light_positions, corner)
 
-        for c in c_opt:
-            map[c[0], c[1]] += 10
+        # for c in c_opt:
+        #     map[c[0], c[1]] += 10
 
-        corner_options.append(c_opt)
+        position_options[corner] = c_opt
 
     # try all combinations of corners, see which makes a square?
     def argmins(xs):
@@ -261,17 +198,17 @@ def solve(lines, light_coords, target_light_id):
         positions = [p0, p1, p2, p3]
         x = [p[0] for p in positions]
         y = [p[1] for p in positions]
+
         x_min_idx = argmins(x)
         y_min_idx = argmins(y)
         if len(x_min_idx) != 2:
-            # not a square (or rectangle)
             return False
         if len(y_min_idx) != 2:
             return False
 
         x_max_idx = argmaxs(x)
         y_max_idx = argmaxs(y)
-        if len(x_max_idx) != 2 or len(y_max_idx) != 2:
+        if len(x_max_idx) != 2 or len(y_max_idx) != 2:  # noqa: SIM103
             return False
         
         return True
@@ -292,16 +229,99 @@ def solve(lines, light_coords, target_light_id):
 
         return dx*dy
 
-    for c0 in corner_options[0]:
-        for c1 in corner_options[1]:
-            for c2 in corner_options[2]:
-                for c3 in corner_options[3]:
+    for c0 in position_options[corner_ids[0]]:
+        for c1 in position_options[corner_ids[1]]:
+            for c2 in position_options[corner_ids[2]]:
+                for c3 in position_options[corner_ids[3]]:
                     if is_square(c0, c1, c2, c3):
-                        print(f"is_square: {sorted((c0, c1, c2, c3))}, area = {area(c0, c1, c2, c3)}")
+                        # print(f"is_square: {sorted((c0, c1, c2, c3))}, area = {area(c0, c1, c2, c3)}")
 
                         # check correct size
                         if area(c0, c1, c2, c3) == len(graph):
                             print(f"found correct corners: {c0, c1, c2 , c3}")
+                            return {
+                                corner_ids[0]: c0,
+                                corner_ids[1]: c1,
+                                corner_ids[2]: c2,
+                                corner_ids[3]: c3,
+                            }
+
+
+
+def solve(lines, light_coords, target_light_id):
+    graph = {}
+    for line in lines:
+        intersection = int(line.split("-")[0])
+        if intersection not in graph:
+            graph[intersection] = set()
+        neighbors = [int(n) for n in line.split("-")[1].split(",")]
+        for neighbor in neighbors:
+            graph[intersection].add(neighbor)
+            if neighbor not in graph:
+                graph[neighbor] = set()
+            graph[neighbor].add(intersection)
+
+    if False:
+        # triangulate the target using the known light coordinates
+        map = np.zeros([100, 100], int)
+        nodes = []
+        possible_coordinates = [[], [], []]
+        for idx, light in enumerate(light_coords):
+            x, y = light_coords[light]
+            map[x, y] += 5
+
+            # find distance from target to light with known coordinates
+            distance = len(find_shortest_path(graph, light, target_light_id))
+            distance -= 1  # subtract start of path
+            print(f"{distance = }")
+
+            # get all nodes at that distance from light
+            intersection = get_all_nodes_at_distance(graph, light, distance)
+            # print(sorted(n))
+            nodes.append(intersection)
+
+            for dx in range(-distance, distance+1):
+                for dy in range(-distance, distance+1):
+                    # check manhattan distance
+                    if abs(dx) + abs(dy) == distance:  # noqa: SIM102
+                        if 0 <= x+dx < 100 and 0 <= y+dy < 100:
+                            map[x+dx, y+dy] += (idx+1)**2
+                            possible_coordinates[idx].append((x+dx, y+dy))
+
+            # find_shortest_path(graph, l[0], target_light_id)
+            # find_shortest_path(graph, l[1], target_light_id)
+            # find_shortest_path(graph, l[2], target_light_id)
+
+        # print(set(nodes[0]).intersection(set(nodes[1])))
+        # print(set(nodes[1]).intersection(set(nodes[2])))
+
+        # n01 = set(nodes[0]).intersection(set(nodes[1]))
+        # n012 = n01.intersection(set(nodes[2]))
+
+        possible = set(possible_coordinates[0]).intersection(set(possible_coordinates[1]))
+        possible = possible.intersection(set(possible_coordinates[2]))
+        print(f"{possible = }")
+
+        fig, ax = plt.subplots()
+        ax.imshow(map)
+        ax.grid(True)
+        ax.set_aspect("equal")
+        plt.show()
+
+
+    # triangulate target using the 3 known lights
+    print(f"possible: {triangulate(graph, light_coords, target_light_id)}")
+
+    # find corners using triangulation and rules
+    # - square grid of lights
+    # - size is known from length of graph (dimension is sqrt(len(grahp)))
+    corners = find_corners(graph, light_coords)
+
+    # triangulate from corners to the target
+    print(f"possible: {triangulate(graph, corners, target_light_id)}")
+
+
+
 
 
 

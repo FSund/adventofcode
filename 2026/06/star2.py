@@ -1,8 +1,4 @@
 from collections import deque
-from dataclasses import dataclass
-import numpy as np
-import matplotlib.pyplot as plt
-from math import sqrt
 
 
 def get_lines(filename):
@@ -234,11 +230,9 @@ def find_corners(graph, known_light_positions):
             for c2 in position_options[corner_ids[2]]:
                 for c3 in position_options[corner_ids[3]]:
                     if is_square(c0, c1, c2, c3):
-                        # print(f"is_square: {sorted((c0, c1, c2, c3))}, area = {area(c0, c1, c2, c3)}")
 
                         # check correct size
                         if area(c0, c1, c2, c3) == len(graph):
-                            print(f"found correct corners: {c0, c1, c2 , c3}")
                             return {
                                 corner_ids[0]: c0,
                                 corner_ids[1]: c1,
@@ -249,6 +243,7 @@ def find_corners(graph, known_light_positions):
 
 
 def solve(lines, light_coords, target_light_id):
+    # make graph
     graph = {}
     for line in lines:
         intersection = int(line.split("-")[0])
@@ -261,56 +256,9 @@ def solve(lines, light_coords, target_light_id):
                 graph[neighbor] = set()
             graph[neighbor].add(intersection)
 
-    if False:
-        # triangulate the target using the known light coordinates
-        map = np.zeros([100, 100], int)
-        nodes = []
-        possible_coordinates = [[], [], []]
-        for idx, light in enumerate(light_coords):
-            x, y = light_coords[light]
-            map[x, y] += 5
-
-            # find distance from target to light with known coordinates
-            distance = len(find_shortest_path(graph, light, target_light_id))
-            distance -= 1  # subtract start of path
-            print(f"{distance = }")
-
-            # get all nodes at that distance from light
-            intersection = get_all_nodes_at_distance(graph, light, distance)
-            # print(sorted(n))
-            nodes.append(intersection)
-
-            for dx in range(-distance, distance+1):
-                for dy in range(-distance, distance+1):
-                    # check manhattan distance
-                    if abs(dx) + abs(dy) == distance:  # noqa: SIM102
-                        if 0 <= x+dx < 100 and 0 <= y+dy < 100:
-                            map[x+dx, y+dy] += (idx+1)**2
-                            possible_coordinates[idx].append((x+dx, y+dy))
-
-            # find_shortest_path(graph, l[0], target_light_id)
-            # find_shortest_path(graph, l[1], target_light_id)
-            # find_shortest_path(graph, l[2], target_light_id)
-
-        # print(set(nodes[0]).intersection(set(nodes[1])))
-        # print(set(nodes[1]).intersection(set(nodes[2])))
-
-        # n01 = set(nodes[0]).intersection(set(nodes[1]))
-        # n012 = n01.intersection(set(nodes[2]))
-
-        possible = set(possible_coordinates[0]).intersection(set(possible_coordinates[1]))
-        possible = possible.intersection(set(possible_coordinates[2]))
-        print(f"{possible = }")
-
-        fig, ax = plt.subplots()
-        ax.imshow(map)
-        ax.grid(True)
-        ax.set_aspect("equal")
-        plt.show()
-
-
     # triangulate target using the 3 known lights
-    print(f"possible: {triangulate(graph, light_coords, target_light_id)}")
+    # this gives us multiple possible positions (this is probably by design by aoc creator)
+    # print(f"possible solutions: {triangulate(graph, light_coords, target_light_id)}")
 
     # find corners using triangulation and rules
     # - square grid of lights
@@ -318,53 +266,9 @@ def solve(lines, light_coords, target_light_id):
     corners = find_corners(graph, light_coords)
 
     # triangulate from corners to the target
-    print(f"possible: {triangulate(graph, corners, target_light_id)}")
+    target_pos = triangulate(graph, corners, target_light_id)
 
-
-
-
-
-
-    if False:
-        # find all nodes on shortest path between 3 pairs of lights with known positions
-        # the intersection between them should be a single node, which we can fix the position of
-        known = list(light_coords.keys())
-        n01 = nodes_on_shortest_paths(graph, known[0], known[1])
-        n12 = nodes_on_shortest_paths(graph, known[1], known[2])
-        n02 = nodes_on_shortest_paths(graph, known[0], known[2])
-        intersection = set(n01).intersection(set(n12))
-        intersection = intersection.intersection(set(n02))
-        assert len(intersection) == 1
-
-        # find the position of intersection
-        p0 = light_coords[known[0]]
-        p1 = light_coords[known[1]]
-        p2 = light_coords[known[2]]
-
-        c0 = (p0[0], p1[1])
-        c1 = (p1[0], p0[1])
-
-        # check which is closer to third known light
-        def get_distance(p0, p1):
-            # manhattan distance
-            return abs(p0[0] - p1[0]) + abs(p0[1] - p1[1])
-
-        pos = c0
-        if get_distance(c1, p2) < get_distance(c0, p2):
-            pos = c1
-
-        # position of the intersection node is pos
-        print(f"{pos = }")
-
-
-
-    fig, ax = plt.subplots()
-    ax.imshow(map)
-    ax.grid(True)
-    ax.set_aspect("equal")
-    plt.show()
-
-    return (0, 0)
+    return target_pos
 
 
 def aoc(filename, light_coords, light_id):
@@ -372,20 +276,6 @@ def aoc(filename, light_coords, light_id):
     return solve(lines, light_coords, light_id)
 
 
-def tests():
-    # light with id 7 should end up at coordinates (12,22)
-    assert aoc("example.txt", {1: (11, 20), 2: (10, 22), 3: (12, 20)}, 7) == (12,22)
-
-
 if __name__ == "__main__":
-    # tests()
-    
     ans = aoc("input.txt", {1: (47, 30), 2: (29, 59), 3: (56, 35)}, 2026)
     print(f"answer: {ans}")
-
-
-    # 28,47 incorrect
-    # 41,60 incorrect
-    # 29,47 incorrect
-    # 41,59 incorrect
-    # 35,53

@@ -83,7 +83,7 @@ class Thing:
         # print(f"located {self.name} at {self.position}")
 
 
-def aoc(filename):
+def aoc(filename, target="SHOVEL"):
     lines = get_lines(filename)
 
     things = {}
@@ -94,7 +94,7 @@ def aoc(filename):
         things[thing.name] = thing
 
     # loop through until we know SHOVEL
-    while not things["SHOVEL"].position:
+    while not things[target].position:
         # print(things)
         for thing in things.values():
             # thing = things[name]
@@ -104,7 +104,7 @@ def aoc(filename):
                 elif "between" in thing.description:
                     thing.calc_pos_from_between(things)
 
-    return things["SHOVEL"].position
+    return things[target].position
 
 def tests():
     assert aoc("example.txt") == (10185,13797)

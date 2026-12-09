@@ -103,9 +103,12 @@ def aoc(filename, target):
     for line in lines:
         equations += get_equations_from_line(line, syms)
 
-    sol = sp.solve(equations, list(syms.values()), dict=True)
-    x = sol[0][syms[f"{target}_x"]]
-    y = sol[0][syms[f"{target}_y"]]
+    unknowns = list(syms.values())
+    # linsolve returns FiniteSet(Tuple(...)); use .args since it's typed
+    (values,) = sp.linsolve(equations, unknowns).args
+    sol = dict(zip(unknowns, values.args))
+    x = sol[syms[f"{target}_x"]]
+    y = sol[syms[f"{target}_y"]]
 
     return (x, y)
 
